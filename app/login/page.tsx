@@ -14,6 +14,11 @@ export default function LoginPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const isSupabaseConfigured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
@@ -113,6 +118,21 @@ export default function LoginPage() {
             </button>
           </div>
 
+          {!isSupabaseConfigured && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-amber/40 bg-amber-soft px-3.5 py-3 text-xs leading-relaxed text-ink"
+            >
+              <p className="font-medium">Environment variables not configured yet.</p>
+              <p className="mt-1 text-muted">
+                Add <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code>,{" "}
+                <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and
+                the remaining keys from <code className="font-mono">.env.example</code>{" "}
+                in Vercel Project Settings, then redeploy.
+              </p>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label
@@ -177,7 +197,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !isSupabaseConfigured}
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-navy px-4 py-3 text-sm font-medium text-white transition-opacity hover:opacity-95 disabled:opacity-60"
             >
               <span>

@@ -31,8 +31,14 @@ export async function updateSession(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  // Allow rendering gracefully if env vars are not yet configured during build/preview
+  // Redirect unconfigured deployments cleanly to /login instead of crashing protected routes
   if (!url || !anonKey) {
+    const { pathname } = request.nextUrl;
+    if (!pathname.startsWith("/api/") && !isPublicPath(pathname)) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/login";
+      return NextResponse.redirect(redirectUrl);
+    }
     return supabaseResponse;
   }
 
