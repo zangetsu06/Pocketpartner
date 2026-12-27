@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedClient } from "@/lib/supabase/server";
 import { generateDailyBriefForUser } from "@/lib/brief-service";
 import type { HomeWeather } from "@/types/database";
 
 const VALID_WEATHERS = new Set<HomeWeather>(["survival", "busy", "good"]);
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getAuthenticatedClient();
 
-  if (!user) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -26,7 +23,7 @@ export async function POST(request: NextRequest) {
       : undefined;
 
   try {
-    const result = await generateDailyBriefForUser(supabase, user.id, {
+    const result = await generateDailyBriefForUser(supabase, userId, {
       homeWeatherOverride,
       forceRegenerate: Boolean(body.forceRegenerate),
     });

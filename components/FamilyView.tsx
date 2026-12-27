@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Bell,
   BellRing,
@@ -95,7 +94,6 @@ export function FamilyView({
   initialPushCount,
   appUrl,
 }: FamilyViewProps) {
-  const router = useRouter();
   const [members, setMembers] = useState<FamilyMember[]>(initialMembers);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [memberDraft, setMemberDraft] = useState<{
@@ -402,8 +400,7 @@ export function FamilyView({
 
   async function handleSignOut() {
     await fetch("/auth/signout", { method: "POST" }).catch(() => null);
-    router.push("/login");
-    router.refresh();
+    window.location.assign("/login");
   }
 
   const sortedMembers = [...members].sort((a, b) => {

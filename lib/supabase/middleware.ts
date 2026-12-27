@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getCachedJwks, hasSupabaseAuthCookie } from "./jwks";
 
 type CookieToSet = {
   name: string;
@@ -7,34 +8,54 @@ type CookieToSet = {
   options: CookieOptions;
 };
 
-const PUBLIC_PATH_PREFIXES = [
-  "/login",
+const NON_LOGIN_PUBLIC_PREFIXES = [
   "/drop",
   "/api/drop",
   "/api/cron",
   "/manifest.webmanifest",
   "/sw.js",
   "/icons",
+  "/auth",
 ];
 
-function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATH_PREFIXES.some(
+function isNonLoginPublicPath(pathname: string): boolean {
+  return NON_LOGIN_PUBLIC_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 }
 
 export async function updateSession(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({
-    request,
-  });
+  const { pathname } = request.nextUrl;
+
+  if (pathname.startsWith("/api/") || isNonLoginPublicPath(pathname)) {
+    return NextResponse.next({ request });
+  }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  // Allow rendering gracefully if env vars are not yet configured during build/preview
+  // Redirect unconfigured deployments cleanly to /login instead of crashing protected routes
   if (!url || !anonKey) {
-    return supabaseResponse;
+    if (pathname !== "/login") {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/login";
+      return NextResponse.redirect(redirectUrl);
+    }
+    return NextResponse.next({ request });
   }
+
+  if (!hasSupabaseAuthCookie(request.cookies.getAll())) {
+    if (pathname === "/login") {
+      return NextResponse.next({ request });
+    }
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/login";
+    return NextResponse.redirect(redirectUrl);
+  }
+
+  let supabaseResponse = NextResponse.next({
+    request,
+  });
 
   const supabase = createServerClient(url, anonKey, {
     cookies: {
@@ -60,23 +81,21 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const jwks = await getCachedJwks(url);
+  const { data, error } = await supabase.auth.getClaims(
+    undefined,
+    jwks ? { jwks } : undefined
+  );
 
-  const { pathname } = request.nextUrl;
+  const isAuthenticated = !error && Boolean(data?.claims?.sub);
 
-  if (pathname.startsWith("/api/")) {
-    return supabaseResponse;
-  }
-
-  if (!user && !isPublicPath(pathname)) {
+  if (!isAuthenticated && pathname !== "/login") {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && pathname === "/login") {
+  if (isAuthenticated && pathname === "/login") {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/";
     return NextResponse.redirect(redirectUrl);
