@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedClient } from "@/lib/supabase/server";
 import { computeBlockedGestureKeys } from "@/lib/cooldowns";
 import { calculateAgeYearsMonths } from "@/lib/dates";
 import { generateCardSwap } from "@/lib/ai/gemini";
@@ -11,12 +11,9 @@ import type {
 } from "@/types/database";
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getAuthenticatedClient();
 
-  if (!user) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -29,7 +26,7 @@ export async function POST(request: NextRequest) {
     .from("brief_cards")
     .select("*")
     .eq("id", body.cardId)
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .single();
 
   if (cardErr || !targetCardData) {
@@ -48,24 +45,24 @@ export async function POST(request: NextRequest) {
         .from("daily_briefs")
         .select("*")
         .eq("id", targetCard.brief_id)
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .single(),
       supabase
         .from("brief_cards")
         .select("*")
         .eq("brief_id", targetCard.brief_id)
-        .eq("user_id", user.id),
+        .eq("user_id", userId),
       supabase
         .from("brief_cards")
         .select("gesture_key, status, completed_at")
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .in("status", ["done", "not_today"])
         .gte("completed_at", thirtyDaysAgo),
-      supabase.from("family_members").select("*").eq("user_id", user.id),
+      supabase.from("family_members").select("*").eq("user_id", userId),
       supabase
         .from("vault_items")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .eq("status", "active")
         .order("created_at", { ascending: false })
         .limit(12),
@@ -124,13 +121,13 @@ export async function POST(request: NextRequest) {
       .from("brief_cards")
       .update({ status: "swapped" })
       .eq("id", targetCard.id)
-      .eq("user_id", user.id);
+      .eq("user_id", userId);
 
     const { data: newCard, error: insertErr } = await supabase
       .from("brief_cards")
       .insert({
         brief_id: targetCard.brief_id,
-        user_id: user.id,
+        user_id: userId,
         position: targetCard.position,
         slot: replacement.slot,
         accent: replacement.accent,

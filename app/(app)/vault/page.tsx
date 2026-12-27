@@ -1,17 +1,14 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getRequestAuth } from "@/lib/supabase/request-auth";
 import { VaultView } from "@/components/VaultView";
 import type { LauraDrop, VaultItem } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
 export default async function VaultPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getRequestAuth();
 
-  if (!user) {
+  if (!userId) {
     redirect("/login");
   }
 
@@ -19,14 +16,14 @@ export default async function VaultPage() {
     supabase
       .from("vault_items")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("status", "active")
       .order("created_at", { ascending: false })
       .limit(100),
     supabase
       .from("laura_drops")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .in("status", ["pending", "surfaced"])
       .order("created_at", { ascending: false })
       .limit(50),

@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedClient } from "@/lib/supabase/server";
 import { classifyVaultCapture } from "@/lib/ai/gemini";
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getAuthenticatedClient();
 
-  if (!user) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -37,7 +34,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabase
       .from("vault_items")
       .insert({
-        user_id: user.id,
+        user_id: userId,
         subject: classified.subject,
         note: classified.cleaned_note,
         tags: classified.tags,

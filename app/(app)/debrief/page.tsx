@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getRequestAuth } from "@/lib/supabase/request-auth";
 import { DebriefView } from "@/components/DebriefView";
 import type {
   BriefCard,
@@ -11,12 +11,9 @@ import type {
 export const dynamic = "force-dynamic";
 
 export default async function DebriefPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getRequestAuth();
 
-  if (!user) {
+  if (!userId) {
     redirect("/login");
   }
 
@@ -28,18 +25,18 @@ export default async function DebriefPage() {
     supabase
       .from("profiles")
       .select("active_gear, gear_reason")
-      .eq("id", user.id)
+      .eq("id", userId)
       .maybeSingle(),
     supabase
       .from("debrief_entries")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(30),
     supabase
       .from("brief_cards")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("status", "done")
       .gte("completed_at", thirtyDaysAgo)
       .order("completed_at", { ascending: false })

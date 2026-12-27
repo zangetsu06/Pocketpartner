@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getRequestAuth } from "@/lib/supabase/request-auth";
 import { BottomNav } from "@/components/BottomNav";
 import { QuickCaptureFab } from "@/components/QuickCaptureFab";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
@@ -11,12 +11,16 @@ export default async function AuthenticatedAppLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  if (
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  ) {
+    redirect("/login");
+  }
 
-  if (!user) {
+  const { userId } = await getRequestAuth();
+
+  if (!userId) {
     redirect("/login");
   }
 

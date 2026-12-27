@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedClient } from "@/lib/supabase/server";
 import type { BriefCard } from "@/types/database";
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getAuthenticatedClient();
 
-  if (!user) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -36,7 +33,7 @@ export async function POST(request: NextRequest) {
       completed_at: nowIso,
     })
     .eq("id", body.cardId)
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .select("*")
     .single();
 
@@ -56,7 +53,7 @@ export async function POST(request: NextRequest) {
         .from("laura_drops")
         .update({ status: "handled" })
         .eq("id", card.source_ref_id)
-        .eq("user_id", user.id);
+        .eq("user_id", userId);
     }
 
     // Step down direct_coach to chief_of_staff immediately upon completing a repair_action
@@ -68,7 +65,7 @@ export async function POST(request: NextRequest) {
           gear_reason: "Repair action completed — returning to steady Chief of Staff rhythm.",
           gear_expires_at: null,
         })
-        .eq("id", user.id)
+        .eq("id", userId)
         .eq("active_gear", "direct_coach");
     }
   }

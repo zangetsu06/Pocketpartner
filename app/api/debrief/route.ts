@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedClient } from "@/lib/supabase/server";
 import { generateDebriefReply } from "@/lib/ai/gemini";
 import { resolveCoachingGear } from "@/lib/coaching-engine";
 import { calculateAgeYearsMonths } from "@/lib/dates";
@@ -16,12 +16,9 @@ import type {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getAuthenticatedClient();
 
-  if (!user) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -47,19 +44,19 @@ export async function POST(request: NextRequest) {
     recentDropsRes,
     recentBriefsRes,
   ] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).single(),
-    supabase.from("family_members").select("*").eq("user_id", user.id),
+    supabase.from("profiles").select("*").eq("id", userId).single(),
+    supabase.from("family_members").select("*").eq("user_id", userId),
     supabase
       .from("debrief_entries")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .gte("created_at", fourteenDaysAgo)
       .order("created_at", { ascending: false })
       .limit(20),
     supabase
       .from("brief_cards")
       .select("id, brief_id, slot, headline, action, completed_at")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("status", "done")
       .gte("completed_at", thirtyDaysAgo)
       .order("completed_at", { ascending: false })
@@ -67,14 +64,14 @@ export async function POST(request: NextRequest) {
     supabase
       .from("laura_drops")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .in("status", ["pending", "surfaced"])
       .order("created_at", { ascending: false })
       .limit(20),
     supabase
       .from("daily_briefs")
       .select("id, brief_date, home_weather")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .order("brief_date", { ascending: false })
       .limit(6),
   ]);
@@ -137,7 +134,7 @@ export async function POST(request: NextRequest) {
     const { data: savedEntryData, error: saveErr } = await supabase
       .from("debrief_entries")
       .insert({
-        user_id: user.id,
+        user_id: userId,
         user_message: userMessage,
         coach_reply: aiResult.coach_reply,
         entry_sentiment: aiResult.entry_sentiment,
@@ -165,7 +162,7 @@ export async function POST(request: NextRequest) {
       const vaultRows = aiResult.extracted_vault_items
         .filter((v) => v.note?.trim())
         .map((v) => ({
-          user_id: user.id,
+          user_id: userId,
           subject: v.subject,
           note: v.note.trim(),
           tags: (v.tags ?? [])
@@ -260,7 +257,7 @@ export async function POST(request: NextRequest) {
         gear_reason: finalReason,
         gear_expires_at: finalExpiresAt,
       })
-      .eq("id", user.id);
+      .eq("id", userId);
 
     return NextResponse.json({
       entry: savedEntry,

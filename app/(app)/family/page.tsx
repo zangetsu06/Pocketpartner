@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getRequestAuth } from "@/lib/supabase/request-auth";
 import { FamilyView } from "@/components/FamilyView";
 import { DEFAULT_TIMEZONE } from "@/lib/dates";
 import type {
@@ -11,31 +11,28 @@ import type {
 export const dynamic = "force-dynamic";
 
 export default async function FamilyPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getRequestAuth();
 
-  if (!user) {
+  if (!userId) {
     redirect("/login");
   }
 
   const [profileRes, membersRes, rhythmRes, pushRes] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-    supabase.from("family_members").select("*").eq("user_id", user.id),
+    supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+    supabase.from("family_members").select("*").eq("user_id", userId),
     supabase
       .from("weekly_rhythm")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .order("day_of_week", { ascending: true }),
     supabase
       .from("push_subscriptions")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id),
+      .eq("user_id", userId),
   ]);
 
   const profile: Profile = (profileRes.data as Profile | null) ?? {
-    id: user.id,
+    id: userId,
     display_name: null,
     timezone: DEFAULT_TIMEZONE,
     dropbox_token: "",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Sun, MessageSquare, Bookmark, Users } from "lucide-react";
@@ -11,8 +12,19 @@ const NAV_ITEMS = [
   { href: "/family", label: "Family", icon: Users },
 ] as const;
 
+function matchesPath(pathname: string, href: string): boolean {
+  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+}
+
 export function BottomNav() {
   const pathname = usePathname();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  const effectivePath = pendingHref ?? pathname;
 
   return (
     <nav
@@ -21,14 +33,18 @@ export function BottomNav() {
     >
       <div className="mx-auto grid max-w-lg grid-cols-4 px-2 pt-2">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active =
-            href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const active = matchesPath(effectivePath, href);
           return (
             <Link
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition-colors ${
+              onClick={() => {
+                if (!matchesPath(pathname, href)) {
+                  setPendingHref(href);
+                }
+              }}
+              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition-[color,transform] active:scale-[0.97] ${
                 active ? "text-ink" : "text-muted hover:text-ink"
               }`}
             >

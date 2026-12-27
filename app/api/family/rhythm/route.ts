@@ -1,16 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedClient } from "@/lib/supabase/server";
 import type { DayType } from "@/types/database";
 
 const VALID_DAY_TYPES = new Set<DayType>(["office", "wfh", "weekend"]);
 
 export async function PATCH(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, userId } = await getAuthenticatedClient();
 
-  if (!user) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -36,7 +33,7 @@ export async function PATCH(request: NextRequest) {
     .from("weekly_rhythm")
     .upsert(
       {
-        user_id: user.id,
+        user_id: userId,
         day_of_week: body.day_of_week,
         day_type: body.day_type,
       },

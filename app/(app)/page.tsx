@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getRequestAuth } from "@/lib/supabase/request-auth";
 import {
   DEFAULT_TIMEZONE,
   formatEditorialDate,
@@ -10,44 +10,69 @@ import type { BriefCard, DailyBrief, HomeWeather, Profile } from "@/types/databa
 
 export const dynamic = "force-dynamic";
 
-export default async function TodayPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+type DailyBriefWithCards = DailyBrief & {
+  brief_cards?: BriefCard[] | null;
+};
 
-  if (!user) {
+export default async function TodayPage() {
+  const { supabase, userId } = await getRequestAuth();
+
+  if (!userId) {
     redirect("/login");
   }
 
-  const { data: profileData } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
+  const [profileRes, briefsRes] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("display_name, timezone, home_weather")
+      .eq("id", userId)
+      .maybeSingle(),
+    supabase
+      .from("daily_briefs")
+      .select("*, brief_cards(*)")
+      .eq("user_id", userId)
+      .order("brief_date", { ascending: false })
+      .limit(2),
+  ]);
 
-  const profile = profileData as Profile | null;
+  const profile = profileRes.data as Pick<
+    Profile,
+    "display_name" | "timezone" | "home_weather"
+  > | null;
+  const now = new Date();
   const timeZone = profile?.timezone || DEFAULT_TIMEZONE;
-  const todayDate = getLocalDateString(new Date(), timeZone);
-  const dateLabel = formatEditorialDate(new Date(), timeZone);
+  const todayDate = getLocalDateString(now, timeZone);
+  const dateLabel = formatEditorialDate(now, timeZone);
 
-  const { data: briefData } = await supabase
-    .from("daily_briefs")
-    .select("*")
-    .eq("user_id", user.id)
-    .eq("brief_date", todayDate)
-    .maybeSingle();
-
-  const brief = briefData as DailyBrief | null;
+  let brief: DailyBrief | null = null;
   let cards: BriefCard[] = [];
 
-  if (brief) {
-    const { data: cardRows } = await supabase
-      .from("brief_cards")
+  if (!briefsRes.error && Array.isArray(briefsRes.data)) {
+    const matched = (briefsRes.data as DailyBriefWithCards[]).find(
+      (row) => row.brief_date === todayDate
+    );
+    if (matched) {
+      const { brief_cards: embeddedCards, ...briefOnly } = matched;
+      brief = briefOnly;
+      cards = [...(embeddedCards ?? [])].sort((a, b) => a.position - b.position);
+    }
+  } else {
+    const { data: briefData } = await supabase
+      .from("daily_briefs")
       .select("*")
-      .eq("brief_id", brief.id)
-      .order("position", { ascending: true });
-    cards = (cardRows as BriefCard[] | null) ?? [];
+      .eq("user_id", userId)
+      .eq("brief_date", todayDate)
+      .maybeSingle();
+
+    brief = briefData as DailyBrief | null;
+    if (brief) {
+      const { data: cardRows } = await supabase
+        .from("brief_cards")
+        .select("*")
+        .eq("brief_id", brief.id)
+        .order("position", { ascending: true });
+      cards = (cardRows as BriefCard[] | null) ?? [];
+    }
   }
 
   return (
